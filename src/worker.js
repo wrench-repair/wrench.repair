@@ -187,7 +187,62 @@ export default {
         { headers: { "Set-Cookie": clearSessionCookie() } }
       );
     }
+    if (url.pathname === "/api/chats") {
+      const send = (body, status = 200) =>
+        Response.json(body, {
+          status,
+          headers: { "Cache-Control": "private, no-store" }
+        });
 
+      if (request.method !== "GET") {
+        return new Response(null, {
+          status: 405,
+          headers: { Allow: "GET" }
+        });
+      }
+
+      const user = await getUser(request, env);
+
+      if (!user?.id) {
+        return send({ error: "Please sign in first." }, 401);
+      }
+
+      const offset = Number(url.searchParams.get("offset") ?? "0");
+
+      if (!Number.isSafeInteger(offset) || offset < 0) {
+        return send({ error: "Invalid offset." }, 400);
+      }
+
+      try {
+        const { results } = await env.DB.prepare(`
+          SELECT
+            m.conversation_id AS id,
+            (
+              SELECT substr(first.text, 1, 60)
+              FROM messages AS first
+              WHERE first.user_id = ?1
+                AND first.conversation_id = m.conversation_id
+              ORDER BY first.created_at ASC, first.id ASC
+              LIMIT 1
+            ) AS title,
+            COUNT(*) AS message_pairs,
+            MAX(m.created_at) AS updated_at
+          FROM messages AS m
+          WHERE m.user_id = ?1
+          GROUP BY m.conversation_id
+          ORDER BY updated_at DESC, m.conversation_id DESC
+          LIMIT 31 OFFSET ?2
+        `).bind(user.id, offset).all();
+
+        return send({
+          chats: results.slice(0, 30),
+          nextOffset: results.length > 30 ? offset + 30 : null
+        });
+      } catch (error) {
+        console.error("Chat history error:", error.message);
+        return send({ error: "Couldn't load chat history." }, 503);
+      }
+    }
     if (url.pathname === "/api/chat") {
       if (request.method !== "POST") {
         return Response.json(
