@@ -58,9 +58,74 @@ export default {
         );
       }
     }
+    if (url.pathname === "/api/profile") {
+      const send = (body, status = 200) => Response.json(body, {
+        status,
+        headers: { "Cache-Control": "no-store" }
+      });
 
-    
+      if (!["GET", "POST"].includes(request.method)) {
+        return new Response(null, {
+          status: 405,
+          headers: { Allow: "GET, POST" }
+        });
+      }
 
+      const user = await getUser(request, env);
+      if (!user?.id) {
+        return send({ error: "Please sign in first." }, 401);
+      }
+
+      try {
+        if (request.method === "GET") {
+          const profile = await env.DB.prepare(
+            "SELECT experience, updated_at FROM user_profiles WHERE user_id = ?"
+          ).bind(user.id).first();
+
+          return send({ profile });
+        }
+
+        const origin = request.headers.get("Origin");
+        if (origin && origin !== url.origin) {
+          return send({ error: "Invalid origin." }, 403);
+        }
+
+        const type = request.headers.get("Content-Type")
+          ?.split(";")[0].trim().toLowerCase();
+
+        if (type !== "application/json") {
+          return send({ error: "Send JSON." }, 415);
+        }
+
+        const body = await request.json().catch(() => null);
+
+        if (!["beginner", "intermediate", "advanced"].includes(body?.experience)) {
+          return send({ error: "Choose a valid experience level." }, 400);
+        }
+
+        await recordVisit(user, request, env);
+
+        const profile = {
+          experience: body.experience,
+          updated_at: Date.now()
+        };
+
+        await env.DB.prepare(`
+          INSERT INTO user_profiles (user_id, experience, updated_at)
+          VALUES (?1, ?2, ?3)
+          ON CONFLICT(user_id) DO UPDATE SET
+            experience = excluded.experience,
+            updated_at = excluded.updated_at
+        `).bind(user.id, profile.experience, profile.updated_at).run();
+
+        return send({ profile });
+      } catch (error) {
+        console.error("Profile database error:", error.message);
+        return send({
+          error: "Couldn't load or save your profile. Please try again."
+        }, 503);
+      }
+    }
     if (url.pathname === "/api/me") {
       const user = await getUser(request, env);
 
