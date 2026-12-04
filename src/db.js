@@ -65,6 +65,40 @@ export async function rateMessage(userId, messageId, rating, env) {
     .run();
 }
 
+export async function listConversations(userId, env) {
+  if (!env.DB) {
+    return [];
+  }
+  const { results } = await env.DB.prepare(
+    `SELECT conversation_id,
+       MIN(created_at) AS started_at,
+       MAX(created_at) AS updated_at,
+       COUNT(*) AS message_count,
+       (SELECT text FROM messages f
+        WHERE f.user_id = m.user_id AND f.conversation_id = m.conversation_id
+        ORDER BY f.created_at LIMIT 1) AS title
+     FROM messages m
+     WHERE user_id = ?
+     GROUP BY conversation_id
+     ORDER BY updated_at DESC
+     LIMIT 50`
+  ).bind(userId).all();
+  return results;
+}
+
+export async function getConversation(userId, conversationId, env) {
+  if (!env.DB) {
+    return [];
+  }
+  const { results } = await env.DB.prepare(
+    `SELECT id, created_at, text, reply, error, rating
+     FROM messages
+     WHERE user_id = ? AND conversation_id = ?
+     ORDER BY created_at`
+  ).bind(userId, conversationId).all();
+  return results;
+}
+
 // Admin page
 
 export async function listUsers(env) {

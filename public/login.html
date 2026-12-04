@@ -3,8 +3,80 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title>Log in · wrench.repair</title>
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+    <link rel="preload" href="assets/fonts/coolvetica.woff2" as="font" type="font/woff2" crossorigin>
     <script src="https://accounts.google.com/gsi/client" async></script>
+
+    <style>
+      @font-face {
+        font-family: "Coolvetica";
+        src: url("assets/fonts/coolvetica.woff2") format("woff2");
+        font-weight: 400 700;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      :root {
+        --bg: #f6f5f2;
+        --ink: #1b1a22;
+        --muted: #5f5d68;
+        --line: #dddbe2;
+        --accent: #8a3bd8;
+        --error: #b3261e;
+        --display: "Coolvetica", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color-scheme: light dark;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121117;
+          --ink: #ecebf0;
+          --muted: #a5a3ae;
+          --line: #2d2b35;
+          --accent: #c993ff;
+          --error: #f2b8b5;
+        }
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.6; }
+      a { color: inherit; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+      /* Header sits on top so the login block can be centered in the whole page */
+      header { position: absolute; top: 0; left: 0; right: 0; height: 64px; border-bottom: 1px solid var(--line); }
+      header .wrap { display: flex; align-items: center; height: 100%; width: 100%; max-width: 1100px; margin: 0 auto; padding: 0 32px; }
+      .logo { display: block; margin-left: -10px; }
+      .logo img { display: block; height: 40px; width: auto; }
+
+      main {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        padding: 88px 24px;
+        text-align: center;
+      }
+
+      h1 { font-family: var(--display); font-weight: 700; line-height: 1.1; margin: 0 0 24px; font-size: clamp(2.2rem, 5vw, 3.2rem); }
+
+      #signed-out { display: flex; justify-content: center; }
+      #signed-in[hidden], #signed-out[hidden] { display: none; }
+      #signed-in p { margin: 0 0 12px; color: var(--muted); }
+      #signed-in strong { color: var(--ink); }
+
+      .btn { display: inline-block; padding: 12px 20px; border-radius: 8px; font: 600 1rem var(--body); text-decoration: none; cursor: pointer; }
+      .btn-primary { background: var(--ink); color: var(--bg); border: 1px solid var(--ink); }
+      .btn-primary:hover { opacity: .85; }
+      .btn-plain { background: none; color: var(--ink); border: 1px solid var(--line); }
+      .btn-plain:hover { border-color: var(--ink); }
+      .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
+
+      #status { min-height: 1.6em; margin: 16px 0 0; color: var(--error); }
+    </style>
 
     <script>
       // Google calls this after someone picks their account.
@@ -50,26 +122,40 @@
     </script>
   </head>
   <body>
-    <h1>log in here</h1>
+    <header>
+      <div class="wrap">
+        <a class="logo" href="/">
+          <img src="assets/logo-transparent-gradient.png" alt="wrench.repair" width="250" height="40">
+        </a>
+      </div>
+    </header>
 
-    <div id="signed-out">
-      <!-- g_id_onload contains Google Identity Services settings -->
-      <div
-        id="g_id_onload"
-        data-auto_prompt="false"
-        data-callback="handleCredentialResponse"
-        data-client_id="168483091113-vjomm9vjkrm3nlb9uj3dpf9hfufss2sc.apps.googleusercontent.com"
-      ></div>
-      <!-- g_id_signin places the button on a page and supports customization -->
-      <div class="g_id_signin"></div>
-    </div>
+    <main>
+      <div>
+        <h1>Log in</h1>
 
-    <div id="signed-in" hidden>
-      <p>Signed in as <strong id="name"></strong> (<span id="email"></span>)</p>
-      <p><a href="/chat">Go to chat</a></p>
-      <button type="button" onclick="logOut()">Log out</button>
-    </div>
+        <div id="signed-out">
+          <!-- g_id_onload contains Google Identity Services settings -->
+          <div
+            id="g_id_onload"
+            data-auto_prompt="false"
+            data-callback="handleCredentialResponse"
+            data-client_id="168483091113-vjomm9vjkrm3nlb9uj3dpf9hfufss2sc.apps.googleusercontent.com"
+          ></div>
+          <!-- g_id_signin places the button on a page and supports customization -->
+          <div class="g_id_signin" data-size="large"></div>
+        </div>
 
-    <p id="status"></p>
+        <div id="signed-in" hidden>
+          <p>Signed in as <strong id="name"></strong> (<span id="email"></span>)</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="/chat">Go to chat</a>
+            <button type="button" class="btn btn-plain" onclick="logOut()">Log out</button>
+          </div>
+        </div>
+
+        <p id="status" role="status"></p>
+      </div>
+    </main>
   </body>
 </html>

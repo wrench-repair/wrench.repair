@@ -3,62 +3,207 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
     <title>Chat · wrench.repair</title>
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+    <link rel="preload" href="assets/fonts/coolvetica.woff2" as="font" type="font/woff2" crossorigin>
     <style>
-      body { font-family: system-ui, sans-serif; max-width: 700px; margin: 0 auto; padding: 16px; }
-      #messages p { white-space: pre-wrap; }
-      textarea { width: 100%; box-sizing: border-box; font: inherit; }
-      .debug { font-family: monospace; font-size: 0.8em; color: #666; margin: -8px 0 4px; }
-      .rate { margin-bottom: 12px; font-size: 0.85em; color: #666; }
-      .rate button { font-size: 1em; }
-      .rate button.on { background: #cfe3ff; border-color: #1a5fb4; }
+      @font-face {
+        font-family: "Coolvetica";
+        src: url("assets/fonts/coolvetica.woff2") format("woff2");
+        font-weight: 400 700;
+        font-style: normal;
+        font-display: swap;
+      }
+
+      :root {
+        --bg: #f6f5f2;
+        --surface: #ffffff;
+        --ink: #1b1a22;
+        --muted: #5f5d68;
+        --faint: #8e8c96;
+        --line: #dddbe2;
+        --accent: #8a3bd8;
+        --tint: rgba(138, 59, 216, 0.10);
+        --error: #b42318;
+        --display: "Coolvetica", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color-scheme: light dark;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121117;
+          --surface: #1a1920;
+          --ink: #ecebf0;
+          --muted: #a5a3ae;
+          --faint: #74727d;
+          --line: #2d2b35;
+          --accent: #c993ff;
+          --tint: rgba(201, 147, 255, 0.14);
+          --error: #ff8a80;
+        }
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); line-height: 1.6; }
+      a { color: inherit; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      h1 { font-family: var(--display); font-weight: 700; line-height: 1.1; margin: 0; }
+      .wrap { width: 100%; max-width: 1100px; margin: 0 auto; padding: 0 32px; }
+
+      header { border-bottom: 1px solid var(--line); }
+      header .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+      .logo { display: block; margin-left: -10px; }
+      .logo img { display: block; height: 40px; width: auto; }
+      header nav { display: flex; align-items: center; gap: 24px; margin-left: auto; color: var(--muted); }
+      header nav a { text-decoration: none; }
+      header nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+      .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+      .history { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto; border-right: 1px solid var(--line); padding: 20px 14px; }
+      .history h2 { font: 600 0.8rem var(--body); color: var(--faint); text-transform: uppercase; letter-spacing: .04em; margin: 20px 8px 8px; }
+      .new-chat { width: 100%; }
+      #chat-list { list-style: none; margin: 0; padding: 0; }
+      #chat-list button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 8px; border-radius: 8px; cursor: pointer; }
+      #chat-list button:hover { background: var(--tint); }
+      #chat-list button.on { background: var(--tint); color: var(--accent); }
+      #chat-list .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; }
+      #chat-list .when { display: block; font-size: 0.75rem; color: var(--faint); }
+      .history .empty { color: var(--faint); font-size: 0.9rem; margin: 0 8px; }
+      #chats-toggle { display: none; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+      #chats-toggle:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+
+      .chat { width: 100%; max-width: 760px; margin: 0 auto; padding: 40px 32px 0; }
+      .chat h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
+      .chat .lede { color: var(--muted); margin: 8px 0 0; }
+
+      #messages { display: flex; flex-direction: column; gap: 14px; padding: 28px 0 24px; }
+      .msg { max-width: 85%; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .msg .who { display: block; font-size: 0.8rem; font-weight: 600; color: var(--faint); margin-bottom: 2px; }
+      .msg.user { align-self: flex-end; background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 14px 14px 4px 14px; }
+      .msg.user .who { display: none; }
+      .msg.bot { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); padding: 10px 14px; border-radius: 14px 14px 14px 4px; }
+      .msg.bot .who { color: var(--accent); }
+      .msg.thinking { color: var(--faint); font-style: italic; }
+      .msg.error { align-self: flex-start; color: var(--error); padding: 0 2px; }
+      .msg.error .who { color: var(--error); }
+      .retry { display: block; margin-top: 6px; border: 1px solid var(--line); background: none; color: var(--ink); border-radius: 8px; padding: 4px 12px; font: 600 0.85rem var(--body); cursor: pointer; }
+      .retry:hover { border-color: var(--ink); }
+
+      .debug { align-self: flex-start; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; color: var(--faint); margin-top: -8px; }
+      .rate { align-self: flex-start; display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--faint); margin-top: -6px; }
+      .rate button { border: 1px solid var(--line); background: none; border-radius: 8px; padding: 2px 8px; cursor: pointer; font-size: 0.95rem; }
+      .rate button:hover { border-color: var(--ink); }
+      .rate button.on { border-color: var(--accent); background: var(--tint); }
+
+      .composer { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 20px; }
+      .composer form { display: flex; gap: 10px; align-items: flex-end; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+      .composer form:focus-within { border-color: var(--accent); }
+      textarea { flex: 1; border: 0; background: none; color: inherit; font: inherit; resize: none; padding: 4px 6px; outline: none; }
+      textarea::placeholder { color: var(--faint); }
+      .btn { padding: 10px 18px; border-radius: 8px; font: 600 1rem var(--body); border: 0; cursor: pointer; background: var(--ink); color: var(--bg); }
+      .btn:hover { opacity: .85; }
+      .btn:disabled { opacity: .4; cursor: default; }
+      .cooldown { height: 2px; margin: 8px 4px 0; border-radius: 2px; background: var(--accent); transform-origin: left; opacity: 0; }
+      .cooldown.run { animation: cooldown 1s linear; }
+      @keyframes cooldown {
+        0% { transform: scaleX(1); opacity: 0; }
+        10% { opacity: 1; }
+        85% { opacity: 1; }
+        100% { transform: scaleX(0); opacity: 0; }
+      }
+
+      @media (max-width: 900px) {
+        .layout { display: block; }
+        #chats-toggle { display: inline; }
+        .history { display: none; position: fixed; top: 64px; left: 0; bottom: 0; width: min(300px, 85vw); height: auto; z-index: 10; background: var(--bg); box-shadow: 0 10px 30px rgba(0, 0, 0, .25); }
+        .history.open { display: block; }
+      }
+
+      @media (max-width: 640px) {
+        .wrap, .chat { padding-left: 16px; padding-right: 16px; }
+        header .wrap { gap: 12px; }
+        header nav { gap: 14px; font-size: 0.9rem; }
+        #name-wrap { display: none; }
+        .logo img { height: 32px; }
+        .msg { max-width: 92%; }
+      }
     </style>
   </head>
   <body>
-    <p>
-      <a href="/">wrench.repair</a> &middot;
-      Signed in as <span id="name"></span> &middot;
-      <span id="admin-link" hidden><a href="/admin">Admin</a> &middot;</span>
-      <a href="#" id="logout">Log out</a>
-    </p>
+    <header>
+      <div class="wrap">
+        <a class="logo" href="/">
+          <img src="assets/logo-transparent-gradient.png" alt="wrench.repair" width="250" height="40">
+        </a>
+        <nav aria-label="Account">
+          <button type="button" id="chats-toggle" aria-controls="history">Chats</button>
+          <span id="name-wrap">Signed in as <span id="name"></span></span>
+          <a href="/admin" id="admin-link" hidden>Admin</a>
+          <a href="#" id="logout">Log out</a>
+        </nav>
+      </div>
+    </header>
 
-    <div id="messages"></div>
+    <div class="layout">
+    <aside class="history" id="history" aria-label="Past chats">
+      <button type="button" class="btn new-chat" id="new-chat">New chat</button>
+      <h2>Past chats</h2>
+      <ul id="chat-list"></ul>
+      <p class="empty" id="chat-empty" hidden>No chats yet.</p>
+    </aside>
 
-    <form id="form">
-      <textarea id="input" rows="3" placeholder="What's wrong with your car?" required></textarea>
-      <button type="submit" id="send">Send</button>
-    </form>
+    <main class="chat">
+      <h1>What's wrong with your car?</h1>
+      <p class="lede">Describe what you're seeing, hearing or feeling, and include the year, make and model.</p>
+
+      <div id="messages" aria-live="polite"></div>
+
+      <div class="composer">
+        <form id="form">
+          <textarea id="input" rows="2" placeholder="e.g. My 2012 Honda Fit squeals when I brake" required></textarea>
+          <button type="submit" id="send" class="btn">Send</button>
+        </form>
+        <div class="cooldown" id="cooldown"></div>
+      </div>
+    </main>
+    </div>
 
     <script>
-      // Whole history is sent each time
       const messages = [];
-      const conversationId = crypto.randomUUID();
+      let conversationId = crypto.randomUUID();
 
       const list = document.getElementById("messages");
       const form = document.getElementById("form");
       const input = document.getElementById("input");
       const send = document.getElementById("send");
 
-      function addMessage(who, text) {
-        const p = document.createElement("p");
-        const label = document.createElement("strong");
-        label.textContent = who + ": ";
-        p.append(label, text);
-        list.append(p);
-        p.scrollIntoView();
-        return p;
+      function addMessage(kind, text) {
+        const div = document.createElement("div");
+        div.className = "msg " + (kind === "thinking" ? "bot thinking" : kind);
+        const who = document.createElement("span");
+        who.className = "who";
+        who.textContent = kind === "error" ? "Error" : "Wrenchy";
+        div.append(who, text);
+        list.append(div);
+        div.scrollIntoView({ block: "nearest" });
+        return div;
       }
 
-      function addRating(messageId) {
+      function addRating(messageId, current = null) {
+        document.querySelectorAll(".rate").forEach(old => old.remove());
         const div = document.createElement("div");
         div.className = "rate";
-        div.append("Helpful? ");
+        div.append("Helpful?");
         const buttons = [[1, "👍"], [-1, "👎"]].map(([value, label]) => {
           const b = document.createElement("button");
           b.type = "button";
           b.textContent = label;
+          b.setAttribute("aria-label", value === 1 ? "Helpful" : "Not helpful");
+          b.classList.toggle("on", value === current);
           b.addEventListener("click", async () => {
-            const rating = b.classList.contains("on") ? null : value; // click again to undo
+            const rating = b.classList.contains("on") ? null : value;
             const res = await fetch("/api/chat/feedback", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -84,16 +229,46 @@
         document.getElementById("admin-link").hidden = !me.admin;
       });
 
-      form.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const text = input.value.trim();
-        if (!text) return;
+      const COOLDOWN_MS = 1000;
+      const bar = document.getElementById("cooldown");
+      let busy = false;
+      let coolUntil = 0;
 
-        messages.push({ role: "user", text });
-        addMessage("You", text);
-        input.value = "";
+      const canSend = () => !busy && Date.now() >= coolUntil;
+
+      function updateSend() {
+        send.disabled = !canSend();
+        if (!busy && Date.now() < coolUntil) setTimeout(updateSend, coolUntil - Date.now());
+      }
+
+      function startCooldown() {
+        coolUntil = Date.now() + COOLDOWN_MS;
+        bar.classList.remove("run");
+        void bar.offsetWidth;
+        bar.classList.add("run");
+      }
+
+      function showError(text, failedText) {
+        const div = addMessage("error", text);
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "retry";
+        retry.textContent = "Try again";
+        retry.addEventListener("click", () => {
+          if (!canSend()) return;
+          div.remove();
+          messages.push({ role: "user", text: failedText });
+          ask(failedText);
+        });
+        div.append(retry);
+      }
+
+      async function ask(text) {
+        busy = true;
         send.disabled = true;
-        const waiting = addMessage("wrench.repair", "thinking...");
+        startCooldown();
+        document.querySelectorAll(".retry").forEach(b => b.remove());
+        const waiting = addMessage("thinking", "Thinking...");
 
         try {
           const res = await fetch("/api/chat", {
@@ -105,15 +280,14 @@
 
           if (!res.ok) {
             waiting.remove();
-            messages.pop(); // so they can try sending it again
-            addMessage("Error", data.error);
+            messages.pop();
+            showError(data.error, text);
             return;
           }
 
           waiting.remove();
           messages.push({ role: "model", text: data.reply });
-          addMessage("wrench.repair", data.reply);
-          // Only sent when debug is on for this account
+          addMessage("bot", data.reply);
           if (data.tokens) {
             const t = data.tokens;
             const info = document.createElement("div");
@@ -122,17 +296,115 @@
             list.append(info);
           }
           if (data.messageId) addRating(data.messageId);
+          list.lastElementChild.scrollIntoView({ block: "nearest" });
+          if (location.hash.slice(1) !== conversationId) history.replaceState(null, "", "#" + conversationId);
+          loadChats();
         } catch {
           waiting.remove();
           messages.pop();
-          addMessage("Error", "Couldn't reach the server.");
+          showError("Couldn't reach the server.", text);
         } finally {
-          send.disabled = false;
+          busy = false;
+          updateSend();
           input.focus();
         }
+      }
+
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text || !canSend()) return;
+
+        messages.push({ role: "user", text });
+        addMessage("user", text);
+        input.value = "";
+        ask(text);
       });
 
-      // Enter sends, Shift+Enter makes a new line
+      const chatList = document.getElementById("chat-list");
+      const historyPanel = document.getElementById("history");
+
+      function when(ms) {
+        const d = new Date(ms);
+        return d.toDateString() === new Date().toDateString()
+          ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+          : d.toLocaleDateString([], { month: "short", day: "numeric" });
+      }
+
+      async function loadChats() {
+        const res = await fetch("/api/chats").catch(() => null);
+        if (!res?.ok) return;
+        const { chats } = await res.json();
+        chatList.replaceChildren(...chats.map(c => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.dataset.id = c.conversation_id;
+          b.classList.toggle("on", c.conversation_id === conversationId);
+          const title = document.createElement("span");
+          title.className = "title";
+          title.textContent = c.title;
+          const time = document.createElement("span");
+          time.className = "when";
+          time.textContent = when(c.updated_at);
+          b.append(title, time);
+          b.addEventListener("click", () => openChat(c.conversation_id));
+          const li = document.createElement("li");
+          li.append(b);
+          return li;
+        }));
+        document.getElementById("chat-empty").hidden = chats.length > 0;
+      }
+
+      function markActive() {
+        chatList.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.id === conversationId));
+      }
+
+      function resetChat(id) {
+        conversationId = id;
+        messages.length = 0;
+        list.replaceChildren();
+        markActive();
+        historyPanel.classList.remove("open");
+      }
+
+      async function openChat(id) {
+        if (busy) return;
+        const res = await fetch("/api/chats/" + encodeURIComponent(id)).catch(() => null);
+        if (!res?.ok) return;
+        const { messages: rows } = await res.json();
+        resetChat(id);
+        history.replaceState(null, "", "#" + id);
+        const answered = rows.filter(r => r.reply);
+        for (const r of answered) {
+          messages.push({ role: "user", text: r.text }, { role: "model", text: r.reply });
+          addMessage("user", r.text);
+          addMessage("bot", r.reply);
+        }
+        const last = answered.at(-1);
+        if (last) addRating(last.id, last.rating);
+        input.focus();
+      }
+
+      document.getElementById("new-chat").addEventListener("click", () => {
+        if (busy) return;
+        resetChat(crypto.randomUUID());
+        history.replaceState(null, "", location.pathname);
+        input.focus();
+      });
+
+      document.getElementById("chats-toggle").addEventListener("click", () => {
+        historyPanel.classList.toggle("open");
+      });
+
+      function openFromHash() {
+        const id = decodeURIComponent(location.hash.slice(1));
+        if (id && id !== conversationId) openChat(id);
+      }
+
+      window.addEventListener("hashchange", openFromHash);
+      loadChats();
+      openFromHash();
+
       input.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();

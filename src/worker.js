@@ -1,7 +1,7 @@
 import { askGemini, isRefusal } from "./chat.js";
 import { verifyGoogleToken, createSessionCookie, clearSessionCookie, getUser } from "./auth.js";
 import { notifyWebhook, describeError } from "./webhook.js";
-import { recordVisit, saveMessage, rateMessage } from "./db.js";
+import { recordVisit, saveMessage, rateMessage, listConversations, getConversation } from "./db.js";
 import { handleAdmin, isAdmin } from "./admin.js";
 
 // Database errors shouldn't break sign-in or chat
@@ -141,6 +141,26 @@ export default {
 
     if (url.pathname.startsWith("/api/admin/")) {
       return handleAdmin(request, url, env);
+    }
+
+    // The signed-in user's own past chats
+    if (url.pathname === "/api/chats" || url.pathname.startsWith("/api/chats/")) {
+      const user = await getUser(request, env);
+
+      if (!user) {
+        return Response.json(
+          { error: "Please sign in first." },
+          { status: 401 }
+        );
+      }
+
+      const id = decodeURIComponent(url.pathname.slice("/api/chats/".length));
+
+      if (!id) {
+        return Response.json({ chats: await listConversations(user.id, env) });
+      }
+
+      return Response.json({ messages: await getConversation(user.id, id, env) });
     }
 
     // Thumbs up / down
