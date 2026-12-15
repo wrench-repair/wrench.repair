@@ -127,7 +127,6 @@
     .features strong { display: block; font: 700 1.2rem var(--display); }
     .features span { color: var(--muted); }
 
-    .status { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
     .safety { border-left: 4px solid #e5b53c; background: var(--surface); padding: 16px 20px; border-radius: 0 8px 8px 0; }
     .safety strong { display: block; margin-bottom: 4px; }
     .safety p { margin: 0; color: var(--muted); }
@@ -146,7 +145,6 @@
       .figure { border-right: 0; border-bottom: 1px solid var(--line); }
       .three { grid-template-columns: 1fr; gap: 28px; }
       .features { grid-template-columns: 1fr; }
-      .status { grid-template-columns: 1fr; gap: 28px; }
       section.block { padding-top: 72px; }
     }
     @media (max-width: 640px) {
@@ -331,11 +329,7 @@
     </section>
 
     <section class="block">
-      <div class="wrap status">
-        <div>
-          <h2>Not open yet</h2>
-          <p class="sub">wrench.repair is still in development and isn't available to use. This page will be updated when that changes.</p>
-        </div>
+      <div class="wrap">
         <div class="safety">
           <strong>A note on safety</strong>
           <p>wrench.repair is a helper, not a substitute for a professional mechanic. Working on a vehicle can be dangerous. If a repair is beyond your skill level or involves safety-critical systems, take your vehicle to a qualified professional.</p>

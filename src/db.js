@@ -70,16 +70,17 @@ export async function listConversations(userId, env) {
     return [];
   }
   const { results } = await env.DB.prepare(
-    `SELECT conversation_id,
-       MIN(created_at) AS started_at,
-       MAX(created_at) AS updated_at,
+    `SELECT m.conversation_id,
+       MIN(m.created_at) AS started_at,
+       MAX(m.created_at) AS updated_at,
        COUNT(*) AS message_count,
-       (SELECT text FROM messages f
+       COALESCE(c.title, (SELECT text FROM messages f
         WHERE f.user_id = m.user_id AND f.conversation_id = m.conversation_id
-        ORDER BY f.created_at LIMIT 1) AS title
+        ORDER BY f.created_at LIMIT 1)) AS title
      FROM messages m
-     WHERE user_id = ?
-     GROUP BY conversation_id
+     LEFT JOIN conversations c ON c.user_id = m.user_id AND c.conversation_id = m.conversation_id
+     WHERE m.user_id = ? AND c.deleted_at IS NULL
+     GROUP BY m.conversation_id
      ORDER BY updated_at DESC
      LIMIT 50`
   ).bind(userId).all();
@@ -93,10 +94,32 @@ export async function getConversation(userId, conversationId, env) {
   const { results } = await env.DB.prepare(
     `SELECT id, created_at, text, reply, error, rating
      FROM messages
-     WHERE user_id = ? AND conversation_id = ?
+     WHERE user_id = ?1 AND conversation_id = ?2
+       AND NOT EXISTS (SELECT 1 FROM conversations
+         WHERE user_id = ?1 AND conversation_id = ?2 AND deleted_at IS NOT NULL)
      ORDER BY created_at`
   ).bind(userId, conversationId).all();
   return results;
+}
+
+// title: null goes back to the first message
+export async function renameConversation(userId, conversationId, title, env) {
+  await env.DB.prepare(
+    `INSERT INTO conversations (user_id, conversation_id, title)
+     SELECT ?1, ?2, ?3
+     WHERE EXISTS (SELECT 1 FROM messages WHERE user_id = ?1 AND conversation_id = ?2)
+     ON CONFLICT (user_id, conversation_id) DO UPDATE SET title = excluded.title`
+  ).bind(userId, conversationId, title).run();
+}
+
+// Hidden from the user; still on the admin page
+export async function deleteConversation(userId, conversationId, env) {
+  await env.DB.prepare(
+    `INSERT INTO conversations (user_id, conversation_id, deleted_at)
+     SELECT ?1, ?2, ?3
+     WHERE EXISTS (SELECT 1 FROM messages WHERE user_id = ?1 AND conversation_id = ?2)
+     ON CONFLICT (user_id, conversation_id) DO UPDATE SET deleted_at = excluded.deleted_at`
+  ).bind(userId, conversationId, Date.now()).run();
 }
 
 // Admin page
@@ -126,7 +149,10 @@ export async function getUserDetail(userId, env) {
   const { results } = await env.DB.prepare(
     "SELECT * FROM messages WHERE user_id = ? ORDER BY created_at"
   ).bind(userId).all();
-  return { user, messages: results };
+  const { results: conversations } = await env.DB.prepare(
+    "SELECT conversation_id, title, deleted_at FROM conversations WHERE user_id = ?"
+  ).bind(userId).all();
+  return { user, messages: results, conversations };
 }
 
 export async function setBlocked(userId, blocked, env) {

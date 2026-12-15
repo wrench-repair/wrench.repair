@@ -65,9 +65,17 @@
       .history h2 { font: 600 0.8rem var(--body); color: var(--faint); text-transform: uppercase; letter-spacing: .04em; margin: 20px 8px 8px; }
       .new-chat { width: 100%; }
       #chat-list { list-style: none; margin: 0; padding: 0; }
-      #chat-list button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 8px; border-radius: 8px; cursor: pointer; }
-      #chat-list button:hover { background: var(--tint); }
-      #chat-list button.on { background: var(--tint); color: var(--accent); }
+      #chat-list li { position: relative; }
+      #chat-list .open { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; padding: 8px 56px 8px 8px; border-radius: 8px; cursor: pointer; }
+      #chat-list .open:hover { background: var(--tint); }
+      #chat-list .open.on { background: var(--tint); color: var(--accent); }
+      #chat-list .actions { position: absolute; top: 6px; right: 4px; display: flex; gap: 2px; opacity: 0; }
+      #chat-list li:hover .actions, #chat-list li:focus-within .actions, #chat-list .open.on + .actions { opacity: 1; }
+      @media (hover: none) { #chat-list .actions { opacity: 1; } }
+      #chat-list .actions button { border: 0; background: none; color: var(--faint); width: 24px; height: 24px; border-radius: 6px; cursor: pointer; font-size: 0.95rem; line-height: 1; }
+      #chat-list .actions button:hover { color: var(--ink); background: var(--line); }
+      #chat-list li.renaming .actions { display: none; }
+      #chat-list .rename-input { width: 100%; margin: 6px 0; font: inherit; font-size: 0.92rem; color: var(--ink); background: var(--surface); border: 1px solid var(--accent); border-radius: 6px; padding: 2px 6px; }
       #chat-list .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.92rem; }
       #chat-list .when { display: block; font-size: 0.75rem; color: var(--faint); }
       .history .empty { color: var(--faint); font-size: 0.9rem; margin: 0 8px; }
@@ -335,28 +343,96 @@
         const res = await fetch("/api/chats").catch(() => null);
         if (!res?.ok) return;
         const { chats } = await res.json();
-        chatList.replaceChildren(...chats.map(c => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.dataset.id = c.conversation_id;
-          b.classList.toggle("on", c.conversation_id === conversationId);
-          const title = document.createElement("span");
-          title.className = "title";
-          title.textContent = c.title;
-          const time = document.createElement("span");
-          time.className = "when";
-          time.textContent = when(c.updated_at);
-          b.append(title, time);
-          b.addEventListener("click", () => openChat(c.conversation_id));
-          const li = document.createElement("li");
-          li.append(b);
-          return li;
-        }));
+        chatList.replaceChildren(...chats.map(chatItem));
         document.getElementById("chat-empty").hidden = chats.length > 0;
       }
 
+      function iconButton(label, symbol, onClick) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = symbol;
+        b.title = label;
+        b.setAttribute("aria-label", label);
+        b.addEventListener("click", onClick);
+        return b;
+      }
+
+      function chatItem(c) {
+        const id = c.conversation_id;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "open";
+        b.dataset.id = id;
+        b.classList.toggle("on", id === conversationId);
+        const title = document.createElement("span");
+        title.className = "title";
+        title.textContent = c.title;
+        const time = document.createElement("span");
+        time.className = "when";
+        time.textContent = when(c.updated_at);
+        b.append(title, time);
+        b.addEventListener("click", () => openChat(id));
+
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        actions.append(
+          iconButton("Rename", "✎", () => startRename(id, b, title)),
+          iconButton("Delete", "×", () => deleteChat(id)),
+        );
+
+        const li = document.createElement("li");
+        li.append(b, actions);
+        return li;
+      }
+
+      function startRename(id, button, titleSpan) {
+        const input = document.createElement("input");
+        input.className = "rename-input";
+        input.value = titleSpan.textContent;
+        input.maxLength = 100;
+        input.setAttribute("aria-label", "Chat name");
+        const li = button.parentElement;
+        li.classList.add("renaming");
+        button.replaceWith(input);
+        input.focus();
+        input.select();
+
+        let done = false;
+        const finish = async (save) => {
+          if (done) return;
+          done = true;
+          const title = input.value.trim();
+          if (save && title && title !== titleSpan.textContent) {
+            const res = await fetch("/api/chats/" + encodeURIComponent(id), {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title }),
+            }).catch(() => null);
+            if (res?.ok) titleSpan.textContent = title;
+          }
+          input.replaceWith(button);
+          li.classList.remove("renaming");
+        };
+        input.addEventListener("keydown", e => {
+          if (e.key === "Enter") { e.preventDefault(); finish(true); }
+          if (e.key === "Escape") finish(false);
+        });
+        input.addEventListener("blur", () => finish(true));
+      }
+
+      async function deleteChat(id) {
+        if (busy || !confirm("Delete this chat?")) return;
+        const res = await fetch("/api/chats/" + encodeURIComponent(id), { method: "DELETE" }).catch(() => null);
+        if (!res?.ok) return;
+        if (id === conversationId) {
+          resetChat(crypto.randomUUID());
+          history.replaceState(null, "", location.pathname);
+        }
+        loadChats();
+      }
+
       function markActive() {
-        chatList.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.id === conversationId));
+        chatList.querySelectorAll(".open").forEach(b => b.classList.toggle("on", b.dataset.id === conversationId));
       }
 
       function resetChat(id) {

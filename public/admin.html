@@ -167,7 +167,8 @@
 
       // One user
       async function showUser(id) {
-        const { user: u, messages, slowMs } = await api("/users/" + encodeURIComponent(id));
+        const { user: u, messages, slowMs, conversations = [] } = await api("/users/" + encodeURIComponent(id));
+        const convoInfo = new Map(conversations.map(c => [c.conversation_id, c]));
 
         const blockButton = el("button", {
           onclick: async () => {
@@ -214,11 +215,16 @@
           if (!convos.has(m.conversation_id)) convos.set(m.conversation_id, []);
           convos.get(m.conversation_id).push(m);
         }
-        const convoBlocks = [...convos.values()].reverse().map((list, i, all) => el("div", { class: "convo" },
-          el("h3", {}, "Chat " + (all.length - i) + " ",
-            el("span", { class: "muted" }, "· " + new Date(list[0].created_at).toLocaleString() + " · " + list.length + (list.length === 1 ? " message" : " messages"))),
-          list.map(m => messageBlock(m, slowMs, false)),
-        ));
+        const convoBlocks = [...convos.values()].reverse().map((list, i, all) => {
+          const info = convoInfo.get(list[0].conversation_id) || {};
+          return el("div", { class: "convo" },
+            el("h3", {}, "Chat " + (all.length - i) + " ",
+              info.title ? el("span", {}, "“" + info.title + "” ") : null,
+              info.deleted_at ? el("span", { class: "tag red", title: new Date(info.deleted_at).toLocaleString() }, "Deleted by user") : null,
+              el("span", { class: "muted" }, "· " + new Date(list[0].created_at).toLocaleString() + " · " + list.length + (list.length === 1 ? " message" : " messages"))),
+            list.map(m => messageBlock(m, slowMs, false)),
+          );
+        });
 
         main.replaceChildren(
           el("p", {}, el("a", { href: "#/" }, "← All users")),

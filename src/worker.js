@@ -1,7 +1,7 @@
 import { askGemini, isRefusal } from "./chat.js";
 import { verifyGoogleToken, createSessionCookie, clearSessionCookie, getUser } from "./auth.js";
 import { notifyWebhook, describeError } from "./webhook.js";
-import { recordVisit, saveMessage, rateMessage, listConversations, getConversation } from "./db.js";
+import { recordVisit, saveMessage, rateMessage, listConversations, getConversation, renameConversation, deleteConversation } from "./db.js";
 import { handleAdmin, isAdmin } from "./admin.js";
 
 // Database errors shouldn't break sign-in or chat
@@ -158,6 +158,21 @@ export default {
 
       if (!id) {
         return Response.json({ chats: await listConversations(user.id, env) });
+      }
+
+      if (request.method === "PATCH") {
+        const { title } = await request.json().catch(() => ({}));
+        if (typeof title !== "string") {
+          return Response.json({ error: "Send { title }." }, { status: 400 });
+        }
+        const clean = title.trim().slice(0, 100) || null;
+        await renameConversation(user.id, id, clean, env);
+        return Response.json({ title: clean });
+      }
+
+      if (request.method === "DELETE") {
+        await deleteConversation(user.id, id, env);
+        return Response.json({ deleted: true });
       }
 
       return Response.json({ messages: await getConversation(user.id, id, env) });
